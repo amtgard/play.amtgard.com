@@ -18,7 +18,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.9.0/moment.js"></script>
   <script>
     function playAmtgard(call, latitude, longitude, start, end, distance, limit, process) {
-      $.getJSON("https://ork.amtgard.com/orkservice/Json/index.php?request=",
+      $.getJSON("/ork-proxy.php?request=",
         {
           call: call,
           latitude: latitude,
@@ -203,7 +203,7 @@
     }
 
     function geocode(address, process) {
-      $.getJSON("https://ork.amtgard.com/orkservice/Json/index.php?request=&city=&state=&postal_code=",
+      $.getJSON("/ork-proxy.php?request=&city=&state=&postal_code=",
         {
           call: "Map/Geocode0",
           address: address
