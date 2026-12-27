@@ -64,6 +64,7 @@ The ORK keeps daily totals only. Typed text is never sent.
 ### Project Structure
 
 -   `index.php`: The main application logic and view.
+-   `phoenix.webp`: Header art, cut out from the ORK's `clippy_large.png`. `index.php` embeds it in the page, because the host nginx treats every path except `/ork-proxy.php` as a place to search. New files must also be added to the `COPY` line in `docker/Dockerfile.prod`.
 -   `content.html`: (Appears to be a static content file, usage to be confirmed).
 -   `docker-compose.yml`: Docker services configuration (Nginx + PHP-FPM).
 -   `nginx.conf`: Nginx server configuration.

@@ -350,7 +350,32 @@
         });
     }
 
+    // Header taglines: each is fully shown for four seconds, then the next fades
+    // in. They hold while pointed at, and stay put for reduced-motion settings.
+    var TAGLINE_SHOWN = 4000;
+    var TAGLINE_FADE = 900;
+
+    function rotateTaglines() {
+      var lines = $('#taglines p');
+      var still = window.matchMedia('(prefers-reduced-motion: reduce)');
+      var current = 0;
+
+      function next() {
+        if (!still.matches && !$('#taglines:hover').length) {
+          lines.removeClass('leaving');
+          lines.eq(current).removeClass('current').addClass('leaving');
+          current = (current + 1) % lines.length;
+          lines.eq(current).addClass('current');
+        }
+        setTimeout(next, TAGLINE_FADE + TAGLINE_SHOWN);
+      }
+
+      setTimeout(next, TAGLINE_SHOWN);
+    }
+
     $(document).ready(function () {
+      rotateTaglines();
+
       function runSearch() {
         if ($.trim($('#look-near').val()) === '') return;
         $('#location-message').text('');
@@ -491,13 +516,152 @@
       }
     }
 
-    #use-location {
-      padding: 0 10px;
-      margin-right: 6px;
+    .site-header {
+      padding: 16px 0;
+      color: #f7e6d4;
+      background: radial-gradient(circle at 22% 60%, #5a1708 0, #241010 32%, #171012 70%);
     }
 
-    #use-location[hidden] {
+    .site-header .container {
+      display: grid;
+      grid-template-columns: auto 1fr minmax(0, 430px);
+      gap: 20px;
+      align-items: center;
+      padding: 0 .75rem;
+    }
+
+    .site-header img {
+      display: block;
+      width: auto;
+      height: 98px;
+    }
+
+    .site-header h1 {
+      margin: 0;
+      font-size: 2.1em;
+      font-weight: 800;
+      line-height: 1.1;
+      letter-spacing: -.02em;
+      color: #ffb52e;
+    }
+
+    /* Every line shares one grid cell, so the header never changes height. */
+    #taglines {
+      display: grid;
+      margin-top: 4px;
+    }
+
+    #taglines p {
+      grid-area: 1 / 1;
+      margin: 0;
+      line-height: 1.35;
+      text-wrap: balance;
+      visibility: hidden;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: opacity .6s ease, transform .6s ease, visibility 0s .6s;
+    }
+
+    #taglines p.current {
+      visibility: visible;
+      opacity: 1;
+      transform: none;
+      transition-delay: .3s, .3s, 0s;
+    }
+
+    #taglines p.leaving {
+      transform: translateY(-6px);
+    }
+
+    .park-search {
+      display: flex;
+      gap: 8px;
+    }
+
+    .park-search input.browser-default,
+    .park-search button {
+      box-sizing: border-box;
+      height: 46px;
+      border: 0;
+      border-radius: 6px;
+      font: inherit;
+    }
+
+    .park-search input.browser-default {
+      flex: 1;
+      min-width: 0;
+      padding: 0 14px;
+      font-size: 16px;
+      color: #222;
+      background: #fff;
+    }
+
+    .park-search input.browser-default::placeholder {
+      color: #6d625f;
+    }
+
+    .park-search button {
+      padding: 0 20px;
+      font-weight: 700;
+      white-space: nowrap;
+      color: #2a0f06;
+      background: #ffb52e;
+      cursor: pointer;
+    }
+
+    .park-search #use-location {
+      flex: none;
+      width: 46px;
+      padding: 0;
+      color: #b3190d;
+      background: #fff;
+    }
+
+    .park-search #use-location[hidden] {
       display: none;
+    }
+
+    #use-location i {
+      display: block;
+      line-height: 46px;
+    }
+
+    .park-search :focus-visible {
+      outline: 3px solid #fff;
+      outline-offset: 2px;
+    }
+
+    .flex-container .section {
+      padding-top: 18px;
+    }
+
+    @media only screen and (max-width: 1200px) {
+      .site-header .container {
+        grid-template-columns: auto 1fr;
+        gap: 12px 14px;
+      }
+
+      .site-header img {
+        height: 72px;
+      }
+
+      .park-search {
+        grid-column: 1 / -1;
+      }
+    }
+
+    @media only screen and (max-width: 600px) {
+      .site-header h1 {
+        font-size: 1.75em;
+      }
+
+      .park-search button {
+        padding: 0 14px;
+      }
+
+      .wide-only {
+        display: none;
+      }
     }
 
     #location-message:not(:empty) {
@@ -633,26 +797,36 @@
 </head>
 
 <body>
+  <header class="site-header">
+    <div class="container">
+      <?php // Embedded: the host nginx sends every other path to index.php as ?near=. ?>
+      <img src="data:image/webp;base64,<?= base64_encode(file_get_contents(__DIR__ . '/phoenix.webp')) ?>" width="94" height="98" alt="">
+      <div>
+        <h1>Play Amtgard!</h1>
+        <!-- One line shows at a time; screen readers get only the first. -->
+        <div id="taglines">
+          <p class="current">Every legend starts at a local park.</p>
+          <p aria-hidden="true">Foam swords, real friends.</p>
+          <p aria-hidden="true">Medieval fantasy battles in a park near you.</p>
+          <p aria-hidden="true">Pick up a foam sword. Your nearest park is waiting.</p>
+          <p aria-hidden="true">Tell me where you are and I’ll find you a park.</p>
+        </div>
+      </div>
+      <div class="park-search">
+        <label class="sr-only" for="look-near">Look near</label>
+        <input class="browser-default" placeholder="City or postal code" name="look-near" id="look-near" type="text"
+          value="<?= isset($_GET['near']) ? $_GET['near'] : '' ?>">
+        <button type="button" id="use-location" title="Use my location" aria-label="Use my location" hidden><i
+            class="material-icons" aria-hidden="true">my_location</i></button>
+        <button type="submit" name="action" id="play-amtgard">Find<span class="wide-only"> a park</span></button>
+      </div>
+    </div>
+  </header>
   <div class="flex-container">
     <div class="container">
       <div class="section">
 
         <div class="row">
-          <div class="col s12 m12 l12">
-            <h1>Play Amtgard!</h1>
-          </div>
-          <div class="input-field col m6 s12">
-            <input placeholder="Look Near" name="look-near" id="look-near" type="text" class="validate"
-              value="<?= isset($_GET['near']) ? $_GET['near'] : '' ?>">
-            <label for="look-near">Look Near</label>
-          </div>
-          <div class="input-field col m6 s12">
-            <button class="btn white red-text" type="button" id="use-location" title="Use my location"
-              aria-label="Use my location" hidden><i class="material-icons" aria-hidden="true">my_location</i></button>
-            <button class="btn waves-effect waves-light red" type="submit" name="action" id='play-amtgard'>Find
-              <i class="material-icons right">send</i>
-            </button>
-          </div>
           <div class="col s12" id="location-message" role="status"></div>
           <div class="col s12 m12 l12">
             <div id="nearby-park" aria-live="polite" hidden></div>
