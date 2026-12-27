@@ -17,8 +17,46 @@
     integrity="sha256-FgpCb/KJQlLNfOu91ta32o/NMZxltwRo8QtmkMRdAu8=" crossorigin="anonymous"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.9.0/moment.js"></script>
   <script>
+    // Search counts for the ORK's "Park Search Activity" report (see README).
+    // Typed text is never sent. A rounded location (0.1 degree, roughly 10 km)
+    // is sent only when a search finds no parks, to show where parks are missing.
+    var lastSearchText = null;
+    var shownSearch = null;
+    var shownParkDays = [];
+
+    // sendBeacon still goes through when the click is leaving the page.
+    function count(step, details) {
+      if (!navigator.sendBeacon) return;
+      var body = new URLSearchParams($.extend({ call: 'PlayStats/Record0', step: step }, details));
+      navigator.sendBeacon('/ork-proxy.php', body);
+    }
+
+    // Returns null for searches that should not be counted: blank text, or the
+    // same text again (typing then clicking Find fires both blur and click).
+    function beginSearch(method, text) {
+      if (method !== 'geolocation') {
+        text = $.trim(text).toLowerCase();
+        if (text === '' || text === lastSearchText) return null;
+        lastSearchText = text;
+      }
+      count('started', { method: method });
+      return { method: method, clicked: false };
+    }
+
+    function endSearch(search, outcome, details) {
+      if (search) count(outcome, $.extend({ method: search.method }, details));
+    }
+
+    function trackParkClick(clickType, e) {
+      count('park_click', { click: clickType, park: e.ParkId });
+      if (shownSearch && !shownSearch.clicked) {
+        shownSearch.clicked = true;
+        count('clicked', { method: shownSearch.method });
+      }
+    }
+
     function playAmtgard(call, latitude, longitude, start, end, distance, limit, process) {
-      $.getJSON("/ork-proxy.php?request=",
+      return $.getJSON("/ork-proxy.php?request=",
         {
           call: call,
           latitude: latitude,
@@ -104,8 +142,19 @@
       });
     }
 
-    function playAmtgardParks(latitude, longitude, start, end, distance, limit) {
+    function playAmtgardParks(latitude, longitude, start, end, distance, limit, search) {
       playAmtgard("Park/PlayAmtgard0", latitude, longitude, start, end, distance, limit, function (data) {
+        shownParkDays = data.ParkDays || [];
+        shownSearch = search || shownSearch;
+        if (shownParkDays.length > 0) {
+          endSearch(search, 'success');
+        } else if (data.Status && typeof data.Status === 'object') {
+          // An empty search comes back with a nested Status; service errors use false.
+          endSearch(search, 'no_results', { latitude: latitude.toFixed(1), longitude: longitude.toFixed(1) });
+        } else {
+          endSearch(search, 'error');
+        }
+
         $('#park-days tbody').html('');
 
         // Initialize map if Google Maps API is loaded
@@ -167,12 +216,17 @@
             var meetingTimeStr = moment(e.NextDay + ' ' + e.Time, 'YYYY-MM-DD HH:mm:ss').format('dddd, MMM Do h:mm A');
 
             marker.addListener("click", function () {
+              trackParkClick('map_pin', e);
               var contentDiv = document.createElement('div');
               contentDiv.innerHTML = '<div>' +
                 '<p><b>Next Meeting:</b> ' + meetingTimeStr + '</p>' +
                 '<p id="weather-display"><i>Loading forecast...</i></p>' +
                 '<p><a href="http://maps.google.com/maps?z=14&t=m&q=loc:' + e.Latitude + ',' + e.Longitude + '" target="_blank">Get Directions</a></p>' +
                 '</div>';
+
+              contentDiv.querySelector('a').addEventListener('click', function () {
+                trackParkClick('directions', e);
+              });
 
               window.infoWindow.setOptions({ headerContent: e.ParkName });
               window.infoWindow.setContent(contentDiv);
@@ -199,25 +253,37 @@
         if (typeof google !== 'undefined' && typeof google.maps !== 'undefined' && markers.length > 0) {
           map.fitBounds(bounds);
         }
+      }).fail(function () {
+        endSearch(search, 'error');
       });
     }
 
-    function geocode(address, process) {
+    function geocode(address, search, process) {
       $.getJSON("/ork-proxy.php?request=&city=&state=&postal_code=",
         {
           call: "Map/Geocode0",
           address: address
         },
         function (data) {
+          var result = data.Result;
+          if (!result || !result.Location || !result.Location.location) {
+            // A successful lookup that matched nothing still has a Geocode reply;
+            // rate limiting and service errors do not.
+            endSearch(search, result && result.Geocode ? 'place_not_found' : 'error');
+            return;
+          }
           process(data);
+        }).fail(function () {
+          endSearch(search, 'error');
         });
     }
 
     $(document).ready(function () {
       function runSearch() {
-        geocode($('#look-near').val(), function (geocode) {
+        var search = beginSearch('typed', $('#look-near').val());
+        geocode($('#look-near').val(), search, function (geocode) {
           //playAmtgardEvents(geocode.Result.Location.location.lat, geocode.Result.Location.location.lng, '<?= date("Y-m-d") ?>', '<?= date("Y-m-d", strtotime("+6 month")) ?>', 500, 12);
-          playAmtgardParks(geocode.Result.Location.location.lat, geocode.Result.Location.location.lng, '<?= date("Y-m-d") ?>', '<?= date("Y-m-d", strtotime("+1 week")) ?>', 100, 12);
+          playAmtgardParks(geocode.Result.Location.location.lat, geocode.Result.Location.location.lng, '<?= date("Y-m-d") ?>', '<?= date("Y-m-d", strtotime("+1 week")) ?>', 100, 12, search);
         });
       }
 
@@ -239,15 +305,29 @@
         window.location.href = $(this).attr('href');
       });
 
+      $('#park-days').on('click', 'tbody>tr', function (e) {
+        var parkDay = shownParkDays[$(this).index()];
+        if (!parkDay) return;
+        var href = $(e.target).closest('a').attr('href') || '';
+        var clickType = 'directions';
+        if (href.indexOf('Route=Park/') !== -1) clickType = 'park_page';
+        else if (href.indexOf('Route=Kingdom/') !== -1) clickType = 'kingdom_page';
+        trackParkClick(clickType, parkDay);
+      });
+
       <?php if (isset($_GET['near']) && strlen(trim($_GET['near'])) > 0): ?>
-        geocode('<?= $_GET['near'] ?>', function (geocode) {
+        var search = beginSearch('link', $('#look-near').val());
+        geocode('<?= $_GET['near'] ?>', search, function (geocode) {
           //playAmtgardEvents(geocode.Result.Location.location.lat, geocode.Result.Location.location.lng, '<?= date("Y-m-d") ?>', '<?= date("Y-m-d", strtotime("+6 month")) ?>', 500, 12);
-          playAmtgardParks(geocode.Result.Location.location.lat, geocode.Result.Location.location.lng, '<?= date("Y-m-d") ?>', '<?= date("Y-m-d", strtotime("+1 week")) ?>', 100, 12);
+          playAmtgardParks(geocode.Result.Location.location.lat, geocode.Result.Location.location.lng, '<?= date("Y-m-d") ?>', '<?= date("Y-m-d", strtotime("+1 week")) ?>', 100, 12, search);
         });
       <?php else: ?>
+        var search = beginSearch('geolocation');
         navigator.geolocation.getCurrentPosition(function (position) {
           //playAmtgardEvents(position.coords.latitude, position.coords.longitude, '<?= date("Y-m-d") ?>', '<?= date("Y-m-d", strtotime("+6 month")) ?>', 500, 12);
-          playAmtgardParks(position.coords.latitude, position.coords.longitude, '<?= date("Y-m-d") ?>', '<?= date("Y-m-d", strtotime("+1 week")) ?>', 100, 12);
+          playAmtgardParks(position.coords.latitude, position.coords.longitude, '<?= date("Y-m-d") ?>', '<?= date("Y-m-d", strtotime("+1 week")) ?>', 100, 12, search);
+        }, function (error) {
+          endSearch(search, error.code === 1 ? 'location_denied' : 'location_unavailable');
         });
       <?php endif; ?>
     });

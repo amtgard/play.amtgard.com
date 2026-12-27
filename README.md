@@ -47,6 +47,19 @@ A simple web tool to help users find Amtgard parks and events near them or a spe
     docker compose down
     ```
 
+### Search Counts
+
+`index.php` counts searches and clicks for the ORK's **Park Search Activity** report (ORK admins only). It posts each one to `ork-proxy.php`, which checks it and forwards it to the ORK's `PlayStats/Record`:
+
+| `step` | When | Sent with it |
+|---|---|---|
+| `started` | A search starts | `method`: `geolocation`, `link` (place in the URL) or `typed` |
+| `success`, `no_results`, `place_not_found`, `location_denied`, `location_unavailable`, `error` | A search ends | `method`; for `no_results` only, the location rounded to 0.1 degree |
+| `clicked` | The first park opened from a search | `method` |
+| `park_click` | Every park opened | `park` (its ORK id), and `click`: `park_page`, `kingdom_page`, `directions` or `map_pin` |
+
+The ORK keeps daily totals only. Typed text is never sent.
+
 ### Project Structure
 
 -   `index.php`: The main application logic and view.

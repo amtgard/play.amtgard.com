@@ -10,8 +10,8 @@ declare(strict_types=1);
  * reach the ORK origin directly over the VPC: the ORK security group
  * allows TCP 443 from 172.31.8.14/32 (amtgardapps), and container egress
  * NATs to that address. This proxy forwards only the three read calls the
- * page needs, with validated parameters; it is not an open proxy and it
- * never forwards a Token.
+ * page needs (GET) and its anonymous search counter (POST), with validated
+ * parameters; it is not an open proxy and it never forwards a Token.
  *
  * The origin presents its ork.apps.amtgard.com Let's Encrypt certificate,
  * which expired 2026-02-27, so peer verification is off. The destination
@@ -87,11 +87,25 @@ function ork_proxy_date(string $name): string
     return (string) $value;
 }
 
-if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
+/** A posted value matching $pattern, or '' when it was not sent. */
+function ork_proxy_posted(string $name, string $pattern): string
+{
+    $value = $_POST[$name] ?? '';
+    if (!is_string($value) || ($value !== '' && !preg_match($pattern, $value))) {
+        ork_proxy_fail(400, "Invalid parameter: $name");
+    }
+    return $value;
+}
+
+$isPost = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST';
+if (!$isPost && ($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
     ork_proxy_fail(405, 'Method not allowed');
 }
 
-$call = $_GET['call'] ?? null;
+$call = $isPost ? ($_POST['call'] ?? null) : ($_GET['call'] ?? null);
+if ($isPost !== ($call === 'PlayStats/Record0')) {
+    ork_proxy_fail(403, 'Call not allowed');
+}
 $params = array('request' => '');
 
 switch ($call) {
@@ -131,12 +145,25 @@ switch ($call) {
         $params['limit'] = ork_proxy_int('limit', 1, 50);
         break;
 
+    case 'PlayStats/Record0':
+        // ORK checks the values against its own lists. It needs every key
+        // present, so unused ones are sent empty.
+        $params['call'] = $call;
+        foreach (array('step', 'method', 'click') as $name) {
+            $params[$name] = ork_proxy_posted($name, '/^[a-z_]{1,24}$/D');
+        }
+        $params['park'] = ork_proxy_posted('park', '/^\d{1,9}$/D');
+        foreach (array('latitude', 'longitude') as $name) {
+            $params[$name] = ork_proxy_posted($name, '/^-?\d{1,3}(\.\d)?$/D');
+        }
+        break;
+
     default:
         ork_proxy_fail(403, 'Call not allowed');
 }
 
-$url = 'https://' . ORK_ORIGIN_IP . '/orkservice/Json/index.php?'
-    . http_build_query($params, '', '&', PHP_QUERY_RFC3986);
+$query = http_build_query($params, '', '&', PHP_QUERY_RFC3986);
+$url = 'https://' . ORK_ORIGIN_IP . '/orkservice/Json/index.php' . ($isPost ? '' : '?' . $query);
 
 $headers = array(
     'Host: ' . ORK_ORIGIN_HOST,
@@ -164,6 +191,9 @@ curl_setopt_array($ch, array(
     CURLOPT_SSL_VERIFYHOST => 0,
     CURLOPT_SSLVERSION => CURL_SSLVERSION_TLSv1_2,
 ));
+if ($isPost) {
+    curl_setopt($ch, CURLOPT_POSTFIELDS, $query);
+}
 $body = curl_exec($ch);
 $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
 $errno = curl_errno($ch);
