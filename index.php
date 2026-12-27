@@ -1,3 +1,7 @@
+<?php
+// The place in the address, such as play.amtgard.com/Austin (see the host nginx rewrite).
+$near = isset($_GET['near']) && is_string($_GET['near']) ? trim($_GET['near']) : '';
+?>
 <html>
 
 <head>
@@ -466,9 +470,9 @@
         trackParkClick(clickType, parkDay);
       });
 
-      <?php if (isset($_GET['near']) && strlen(trim($_GET['near'])) > 0): ?>
+      <?php if ($near !== ''): ?>
         var search = beginSearch('link', $('#look-near').val());
-        geocode('<?= $_GET['near'] ?>', search, function (geocode) {
+        geocode($('#look-near').val(), search, function (geocode) {
           //playAmtgardEvents(geocode.Result.Location.location.lat, geocode.Result.Location.location.lng, '<?= date("Y-m-d") ?>', '<?= date("Y-m-d", strtotime("+6 month")) ?>', 500, 12);
           playAmtgardParks(geocode.Result.Location.location.lat, geocode.Result.Location.location.lng, '<?= date("Y-m-d") ?>', '<?= date("Y-m-d", strtotime("+1 week")) ?>', 100, 12, search);
         });
@@ -815,7 +819,7 @@
       <div class="park-search">
         <label class="sr-only" for="look-near">Look near</label>
         <input class="browser-default" placeholder="City or postal code" name="look-near" id="look-near" type="text"
-          value="<?= isset($_GET['near']) ? $_GET['near'] : '' ?>">
+          value="<?= htmlspecialchars($near, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
         <button type="button" id="use-location" title="Use my location" aria-label="Use my location" hidden><i
             class="material-icons" aria-hidden="true">my_location</i></button>
         <button type="submit" name="action" id="play-amtgard">Find<span class="wide-only"> a park</span></button>
