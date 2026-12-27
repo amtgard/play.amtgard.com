@@ -59,9 +59,16 @@ $near = isset($_GET['near']) && is_string($_GET['near']) ? trim($_GET['near']) :
       }
     }
 
+    // The ORK sends names and addresses as typed; escape them before use in HTML.
+    function escapeHtml(text) {
+      return String(text === null || text === undefined ? '' : text)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
     // Park, kingdom and directions links open a new tab so the results stay put.
     function newTabLink(url, text) {
-      return '<a href="' + url + '" target="_blank" rel="noopener">' + text +
+      return '<a href="' + escapeHtml(url) + '" target="_blank" rel="noopener">' + escapeHtml(text) +
         '<i class="material-icons new-tab-icon" aria-hidden="true">open_in_new</i>' +
         '<span class="sr-only"> (opens in new tab)</span></a>';
     }
@@ -271,9 +278,9 @@ $near = isset($_GET['near']) && is_string($_GET['near']) ? trim($_GET['near']) :
             '<tr>' +
             '<td class="long-col">' + newTabLink('https://ork.amtgard.com/orkui/index.php?Route=Kingdom/index/' + e.KingdomId, e.KingdomName) + '</td>' +
             '<td>' + newTabLink('https://ork.amtgard.com/orkui/index.php?Route=Park/index/' + e.ParkId, e.ParkName) + '</td>' +
-            '<td class="long-col">' + e.Purpose + '</td>' +
+            '<td class="long-col">' + escapeHtml(e.Purpose) + '</td>' +
             '<td>' + moment(e.NextDay + ' ' + e.Time, 'YYYY-MM-DD HH:mm:ss').format('dddd, MMM Do h:mm A') + '</td>' +
-            '<td class="long-col">' + e.Address + '</td>' +
+            '<td class="long-col">' + escapeHtml(e.Address) + '</td>' +
             '<td>' + newTabLink(directionsUrl(e), 'Directions') + '</td>' +
             '</tr>'
           );
