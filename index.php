@@ -103,48 +103,37 @@
       });
     }
 
-    var MAX_PARK_DAYS = 12;
     var NEARBY_MILES = 20;
     var nearbyRequest = 0;
 
-    // The box above the results: the closest park within 20 miles, if there is one.
-    function showNearbyPark(latitude, longitude, start, end, parkDays) {
+    // The box above the results: the closest park within 20 miles, if there is
+    // one. It looks ten weeks ahead, so it includes parks that meet once a month.
+    // Resolves to whether a park was shown.
+    function showNearbyPark(latitude, longitude, start) {
       var request = ++nearbyRequest;
-      renderNearbyPark(parkDays);
-      // The results are the soonest park days, not the closest, so a full list
-      // may have left the closest park out. Ask again for just the nearby ones.
-      if (parkDays.length >= MAX_PARK_DAYS) {
-        playAmtgard("Park/PlayAmtgard0", latitude, longitude, start, end, NEARBY_MILES, 50, function (data) {
-          if (request === nearbyRequest && data.ParkDays) renderNearbyPark(data.ParkDays);
-        });
-      }
-    }
-
-    // Follows the park's real schedule; NextDay only knows the weekday.
-    function nextMeeting(e) {
-      var day = 'NextMeeting' in e ? e.NextMeeting : e.NextDay;
-      return day ? moment(day + ' ' + e.Time, 'YYYY-MM-DD HH:mm:ss') : null;
+      var end = moment(start, 'YYYY-MM-DD').add(10, 'weeks').format('YYYY-MM-DD');
+      return playAmtgard("Park/PlayAmtgard0", latitude, longitude, start, end, NEARBY_MILES, 50, $.noop).then(function (data) {
+        return request === nearbyRequest && renderNearbyPark(data.ParkDays || []);
+      }, function () {
+        if (request === nearbyRequest) renderNearbyPark([]);
+        return $.Deferred().resolve(false);
+      });
     }
 
     function renderNearbyPark(parkDays) {
+      // Park days arrive soonest first, so a tie keeps the next meeting.
       var nearest = null;
       $.each(parkDays, function (i, e) {
-        if (e.Online || e.Distance === null || e.Distance > NEARBY_MILES) return;
-        if (nearest && e.Distance > nearest.Distance) return;
-        if (nearest && e.Distance === nearest.Distance) {
-          var a = nextMeeting(e), b = nextMeeting(nearest);
-          if (!a || (b && !a.isBefore(b))) return;
-        }
-        nearest = e;
+        if (!e.Online && e.Distance !== null && (!nearest || e.Distance < nearest.Distance)) nearest = e;
       });
 
       var box = $('#nearby-park').empty().prop('hidden', !nearest);
-      if (!nearest) return;
+      if (!nearest) return false;
 
       var miles = nearest.Distance;
       var distance = miles < 1 ? 'Less than a mile away'
         : 'About ' + Math.round(miles) + (Math.round(miles) === 1 ? ' mile' : ' miles') + ' (' + Math.round(miles * 1.609344) + ' km) away';
-      var meeting = nextMeeting(nearest);
+      var meeting = moment(nearest.NextDay + ' ' + nearest.Time, 'YYYY-MM-DD HH:mm:ss');
       var purpose = nearest.Purpose === 'other' ? 'Meeting' : nearest.Purpose.charAt(0).toUpperCase() + nearest.Purpose.slice(1).replace(/-/g, ' ');
 
       if (nearest.HeraldryUrl) {
@@ -158,7 +147,7 @@
       $('<h2>').text("There's an Amtgard park near you!").appendTo(info);
       $('<p class="nearby-name">').text(nearest.ParkName).appendTo(info);
       $('<p>').text($.grep([nearest.KingdomName, distance], Boolean).join(' · ')).appendTo(info);
-      if (meeting) $('<p>').append($('<b>').text('Next meeting: '), document.createTextNode(meeting.format('dddd, MMMM Do, h:mm A') + ' (' + purpose + ')')).appendTo(info);
+      $('<p>').append($('<b>').text('Next meeting: '), document.createTextNode(meeting.format('dddd, MMMM Do, h:mm A') + ' (' + purpose + ')')).appendTo(info);
       if (nearest.Address) $('<p>').append($('<b>').text('Where: '), document.createTextNode(nearest.Address)).appendTo(info);
 
       var buttons = $('<div class="nearby-buttons">').appendTo(info);
@@ -166,6 +155,7 @@
         .addClass('btn red').on('click', function () { trackParkClick('park_page', nearest); }).appendTo(buttons);
       $(newTabLink(directionsUrl(nearest), 'Get directions'))
         .addClass('btn white red-text').on('click', function () { trackParkClick('directions', nearest); }).appendTo(buttons);
+      return true;
     }
 
     function fetchWeather(lat, lng, dateTimeStr, callback) {
@@ -219,6 +209,7 @@
     }
 
     function playAmtgardParks(latitude, longitude, start, end, distance, limit, search) {
+      var nearby = showNearbyPark(latitude, longitude, start);
       playAmtgard("Park/PlayAmtgard0", latitude, longitude, start, end, distance, limit, function (data) {
         shownParkDays = data.ParkDays || [];
         shownSearch = search || shownSearch;
@@ -226,13 +217,16 @@
           endSearch(search, 'success');
         } else if (data.Status && typeof data.Status === 'object') {
           // An empty search comes back with a nested Status; service errors use false.
-          endSearch(search, 'no_results', { latitude: latitude.toFixed(1), longitude: longitude.toFixed(1) });
+          // The box may still have a park that meets later than the coming week.
+          nearby.then(function (shown) {
+            if (shown) endSearch(search, 'success');
+            else endSearch(search, 'no_results', { latitude: latitude.toFixed(1), longitude: longitude.toFixed(1) });
+          });
         } else {
           endSearch(search, 'error');
         }
 
         $('#park-days tbody').html('');
-        showNearbyPark(latitude, longitude, start, end, shownParkDays);
 
         // Initialize map if Google Maps API is loaded
         if (typeof google !== 'undefined' && typeof google.maps !== 'undefined') {
@@ -361,7 +355,7 @@
         var search = beginSearch('typed', $('#look-near').val());
         geocode($('#look-near').val(), search, function (geocode) {
           //playAmtgardEvents(geocode.Result.Location.location.lat, geocode.Result.Location.location.lng, '<?= date("Y-m-d") ?>', '<?= date("Y-m-d", strtotime("+6 month")) ?>', 500, 12);
-          playAmtgardParks(geocode.Result.Location.location.lat, geocode.Result.Location.location.lng, '<?= date("Y-m-d") ?>', '<?= date("Y-m-d", strtotime("+1 week")) ?>', 100, MAX_PARK_DAYS, search);
+          playAmtgardParks(geocode.Result.Location.location.lat, geocode.Result.Location.location.lng, '<?= date("Y-m-d") ?>', '<?= date("Y-m-d", strtotime("+1 week")) ?>', 100, 12, search);
         });
       }
 
@@ -393,13 +387,13 @@
         var search = beginSearch('link', $('#look-near').val());
         geocode('<?= $_GET['near'] ?>', search, function (geocode) {
           //playAmtgardEvents(geocode.Result.Location.location.lat, geocode.Result.Location.location.lng, '<?= date("Y-m-d") ?>', '<?= date("Y-m-d", strtotime("+6 month")) ?>', 500, 12);
-          playAmtgardParks(geocode.Result.Location.location.lat, geocode.Result.Location.location.lng, '<?= date("Y-m-d") ?>', '<?= date("Y-m-d", strtotime("+1 week")) ?>', 100, MAX_PARK_DAYS, search);
+          playAmtgardParks(geocode.Result.Location.location.lat, geocode.Result.Location.location.lng, '<?= date("Y-m-d") ?>', '<?= date("Y-m-d", strtotime("+1 week")) ?>', 100, 12, search);
         });
       <?php else: ?>
         var search = beginSearch('geolocation');
         navigator.geolocation.getCurrentPosition(function (position) {
           //playAmtgardEvents(position.coords.latitude, position.coords.longitude, '<?= date("Y-m-d") ?>', '<?= date("Y-m-d", strtotime("+6 month")) ?>', 500, 12);
-          playAmtgardParks(position.coords.latitude, position.coords.longitude, '<?= date("Y-m-d") ?>', '<?= date("Y-m-d", strtotime("+1 week")) ?>', 100, MAX_PARK_DAYS, search);
+          playAmtgardParks(position.coords.latitude, position.coords.longitude, '<?= date("Y-m-d") ?>', '<?= date("Y-m-d", strtotime("+1 week")) ?>', 100, 12, search);
         }, function (error) {
           endSearch(search, error.code === 1 ? 'location_denied' : 'location_unavailable');
         });

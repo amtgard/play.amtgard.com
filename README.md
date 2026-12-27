@@ -5,7 +5,7 @@ A simple web tool to help users find Amtgard parks and events near them or a spe
 ## Features
 
 -   **Find Parks**: Search for Amtgard parks within a 100-mile radius of a location or your current position.
--   **Nearest Park**: Highlights the closest park above the results when one is within 20 miles.
+-   **Nearest Park**: Highlights the closest park above the results when one is within 20 miles, even if its next meeting is more than a week away.
 -   **Find Events**: (Currently commented out in code) Search for events within a 500-mile radius.
 -   **Geolocation**: Uses browser geolocation or manual address entry ("Look Near").
 -   **Responsive Design**: Built with Materialize CSS for mobile compatibility.
@@ -55,7 +55,7 @@ A simple web tool to help users find Amtgard parks and events near them or a spe
 | `step` | When | Sent with it |
 |---|---|---|
 | `started` | A search starts | `method`: `geolocation`, `link` (place in the URL) or `typed` |
-| `success`, `no_results`, `place_not_found`, `location_denied`, `location_unavailable`, `error` | A search ends | `method`; for `no_results` only, the location rounded to 0.1 degree |
+| `success`, `no_results`, `place_not_found`, `location_denied`, `location_unavailable`, `error` | A search ends | `method`; for `no_results` only (no parks in the list or the nearest park box), the location rounded to 0.1 degree |
 | `clicked` | The first park opened from a search | `method` |
 | `park_click` | Every park opened | `park` (its ORK id), and `click`: `park_page`, `kingdom_page`, `directions` or `map_pin` |
 
