@@ -352,12 +352,70 @@
 
     $(document).ready(function () {
       function runSearch() {
+        if ($.trim($('#look-near').val()) === '') return;
+        $('#location-message').text('');
         var search = beginSearch('typed', $('#look-near').val());
         geocode($('#look-near').val(), search, function (geocode) {
           //playAmtgardEvents(geocode.Result.Location.location.lat, geocode.Result.Location.location.lng, '<?= date("Y-m-d") ?>', '<?= date("Y-m-d", strtotime("+6 month")) ?>', 500, 12);
           playAmtgardParks(geocode.Result.Location.location.lat, geocode.Result.Location.location.lng, '<?= date("Y-m-d") ?>', '<?= date("Y-m-d", strtotime("+1 week")) ?>', 100, 12, search);
         });
       }
+
+      var locationSearch = null;
+      var locationRequest = 0;
+
+      // Asked for when the page opens, and again by the location button.
+      function useMyLocation(fromButton) {
+        if (!navigator.geolocation) return;
+        var request = ++locationRequest;
+        var typed = $('#look-near').val();
+        // Pressing the button while the browser is still asking is the same search.
+        var search = locationSearch = locationSearch || beginSearch('geolocation');
+        navigator.geolocation.getCurrentPosition(function (position) {
+          if (request !== locationRequest) return;
+          locationSearch = null;
+          $('#use-location').prop('hidden', true);
+          $('#location-message').text('');
+          if (fromButton && $('#look-near').val() === typed) {
+            $('#look-near').val('').trigger('blur');
+            lastSearchText = null;
+          }
+          //playAmtgardEvents(position.coords.latitude, position.coords.longitude, '<?= date("Y-m-d") ?>', '<?= date("Y-m-d", strtotime("+6 month")) ?>', 500, 12);
+          playAmtgardParks(position.coords.latitude, position.coords.longitude, '<?= date("Y-m-d") ?>', '<?= date("Y-m-d", strtotime("+1 week")) ?>', 100, 12, search);
+        }, function (error) {
+          if (request !== locationRequest) return;
+          locationSearch = null;
+          $('#use-location').prop('hidden', false);
+          endSearch(search, error.code === 1 ? 'location_denied' : 'location_unavailable');
+          // Once blocked, browsers do not ask again, so say what to do instead.
+          if (fromButton) {
+            $('#location-message').text(error.code === 1
+              ? 'Location is blocked for this page. Allow it in your browser settings, or type a place instead.'
+              : "We couldn't find your location. Please type a place instead.");
+          }
+        }, { timeout: 15000 });
+      }
+
+      // The location button is offered until location is approved, including to
+      // people who ignore the browser's question.
+      if (navigator.geolocation) {
+        if (navigator.permissions && navigator.permissions.query) {
+          navigator.permissions.query({ name: 'geolocation' }).then(function (permission) {
+            if (permission.state !== 'granted') $('#use-location').prop('hidden', false);
+          }, function () {
+            $('#use-location').prop('hidden', false);
+          });
+        } else {
+          $('#use-location').prop('hidden', false);
+        }
+      }
+
+      $('#use-location').on('mousedown', function (e) {
+        // Keeps the text box from losing focus, which would search for its text too.
+        e.preventDefault();
+      }).on('click', function () {
+        useMyLocation(true);
+      });
 
       $('#play-amtgard').on('click', function (e) {
         runSearch();
@@ -390,13 +448,7 @@
           playAmtgardParks(geocode.Result.Location.location.lat, geocode.Result.Location.location.lng, '<?= date("Y-m-d") ?>', '<?= date("Y-m-d", strtotime("+1 week")) ?>', 100, 12, search);
         });
       <?php else: ?>
-        var search = beginSearch('geolocation');
-        navigator.geolocation.getCurrentPosition(function (position) {
-          //playAmtgardEvents(position.coords.latitude, position.coords.longitude, '<?= date("Y-m-d") ?>', '<?= date("Y-m-d", strtotime("+6 month")) ?>', 500, 12);
-          playAmtgardParks(position.coords.latitude, position.coords.longitude, '<?= date("Y-m-d") ?>', '<?= date("Y-m-d", strtotime("+1 week")) ?>', 100, 12, search);
-        }, function (error) {
-          endSearch(search, error.code === 1 ? 'location_denied' : 'location_unavailable');
-        });
+        useMyLocation(false);
       <?php endif; ?>
     });
 
@@ -437,6 +489,19 @@
       .long-col {
         display: none;
       }
+    }
+
+    #use-location {
+      padding: 0 10px;
+      margin-right: 6px;
+    }
+
+    #use-location[hidden] {
+      display: none;
+    }
+
+    #location-message:not(:empty) {
+      margin-bottom: 14px;
     }
 
     .new-tab-icon {
@@ -582,10 +647,13 @@
             <label for="look-near">Look Near</label>
           </div>
           <div class="input-field col m6 s12">
+            <button class="btn white red-text" type="button" id="use-location" title="Use my location"
+              aria-label="Use my location" hidden><i class="material-icons" aria-hidden="true">my_location</i></button>
             <button class="btn waves-effect waves-light red" type="submit" name="action" id='play-amtgard'>Find
               <i class="material-icons right">send</i>
             </button>
           </div>
+          <div class="col s12" id="location-message" role="status"></div>
           <div class="col s12 m12 l12">
             <div id="nearby-park" aria-live="polite" hidden></div>
             <h2>Parks</h2>

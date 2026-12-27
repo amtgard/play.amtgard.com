@@ -54,7 +54,7 @@ A simple web tool to help users find Amtgard parks and events near them or a spe
 
 | `step` | When | Sent with it |
 |---|---|---|
-| `started` | A search starts | `method`: `geolocation`, `link` (place in the URL) or `typed` |
+| `started` | A search starts | `method`: `geolocation` (asked when the page opens, or with the location button), `link` (place in the URL) or `typed` |
 | `success`, `no_results`, `place_not_found`, `location_denied`, `location_unavailable`, `error` | A search ends | `method`; for `no_results` only (no parks in the list or the nearest park box), the location rounded to 0.1 degree |
 | `clicked` | The first park opened from a search | `method` |
 | `park_click` | Every park opened | `park` (its ORK id), and `click`: `park_page`, `kingdom_page`, `directions` or `map_pin` |
