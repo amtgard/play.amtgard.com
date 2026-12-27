@@ -24,7 +24,7 @@
     var shownSearch = null;
     var shownParkDays = [];
 
-    // sendBeacon still goes through when the click is leaving the page.
+    // sendBeacon still goes through if the visitor leaves the page straight away.
     function count(step, details) {
       if (!navigator.sendBeacon) return;
       var body = new URLSearchParams($.extend({ call: 'PlayStats/Record0', step: step }, details));
@@ -53,6 +53,17 @@
         shownSearch.clicked = true;
         count('clicked', { method: shownSearch.method });
       }
+    }
+
+    // Park, kingdom and directions links open a new tab so the results stay put.
+    function newTabLink(url, text) {
+      return '<a href="' + url + '" target="_blank" rel="noopener">' + text +
+        '<i class="material-icons new-tab-icon" aria-hidden="true">open_in_new</i>' +
+        '<span class="sr-only"> (opens in new tab)</span></a>';
+    }
+
+    function directionsUrl(e) {
+      return 'http://maps.google.com/maps?z=14&t=m&q=loc:' + e.Latitude + ',' + e.Longitude;
     }
 
     function playAmtgard(call, latitude, longitude, start, end, distance, limit, process) {
@@ -193,12 +204,13 @@
           }
 
           $('#park-days tbody').append(
-            '<tr href="http://maps.google.com/maps?z=14&t=m&q=loc:' + e.Latitude + ',' + e.Longitude + '">' +
-            '<td class="long-col"><a href="https://ork.amtgard.com/orkui/index.php?Route=Kingdom/index/' + e.KingdomId + '">' + e.KingdomName + '</a></td>' +
-            '<td><a href="https://ork.amtgard.com/orkui/index.php?Route=Park/index/' + e.ParkId + '">' + e.ParkName + '</a></td>' +
+            '<tr>' +
+            '<td class="long-col">' + newTabLink('https://ork.amtgard.com/orkui/index.php?Route=Kingdom/index/' + e.KingdomId, e.KingdomName) + '</td>' +
+            '<td>' + newTabLink('https://ork.amtgard.com/orkui/index.php?Route=Park/index/' + e.ParkId, e.ParkName) + '</td>' +
             '<td class="long-col">' + e.Purpose + '</td>' +
             '<td>' + moment(e.NextDay + ' ' + e.Time, 'YYYY-MM-DD HH:mm:ss').format('dddd, MMM Do h:mm A') + '</td>' +
-            '<td class="long-col"><a href="http://maps.google.com/maps?z=14&t=m&q=loc:' + e.Latitude + ',' + e.Longitude + '">' + e.Address + '</a></td>' +
+            '<td class="long-col">' + e.Address + '</td>' +
+            '<td>' + newTabLink(directionsUrl(e), 'Directions') + '</td>' +
             '</tr>'
           );
         });
@@ -221,7 +233,7 @@
               contentDiv.innerHTML = '<div>' +
                 '<p><b>Next Meeting:</b> ' + meetingTimeStr + '</p>' +
                 '<p id="weather-display"><i>Loading forecast...</i></p>' +
-                '<p><a href="http://maps.google.com/maps?z=14&t=m&q=loc:' + e.Latitude + ',' + e.Longitude + '" target="_blank">Get Directions</a></p>' +
+                '<p>' + newTabLink(directionsUrl(e), 'Get Directions') + '</p>' +
                 '</div>';
 
               contentDiv.querySelector('a').addEventListener('click', function () {
@@ -301,14 +313,10 @@
         }
       });
 
-      $('table').on('click', 'tbody>tr', function (e) {
-        window.location.href = $(this).attr('href');
-      });
-
-      $('#park-days').on('click', 'tbody>tr', function (e) {
-        var parkDay = shownParkDays[$(this).index()];
+      $('#park-days').on('click', 'tbody a', function () {
+        var parkDay = shownParkDays[$(this).closest('tr').index()];
         if (!parkDay) return;
-        var href = $(e.target).closest('a').attr('href') || '';
+        var href = $(this).attr('href');
         var clickType = 'directions';
         if (href.indexOf('Route=Park/') !== -1) clickType = 'park_page';
         else if (href.indexOf('Route=Kingdom/') !== -1) clickType = 'kingdom_page';
@@ -371,8 +379,19 @@
       }
     }
 
-    tbody>tr {
-      cursor: pointer;
+    .new-tab-icon {
+      font-size: 1em;
+      margin-left: 3px;
+      vertical-align: middle;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
     }
 
     h1,
@@ -460,6 +479,7 @@
                   <td class="long-col">Purpose</td>
                   <td>When</td>
                   <td class='long-col'>Address</td>
+                  <td>Directions</td>
                 </tr>
               </thead>
               <tbody>
