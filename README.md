@@ -5,6 +5,7 @@ A simple web tool to help users find Amtgard parks and events near them or a spe
 ## Features
 
 -   **Find Parks**: Search for Amtgard parks within a 100-mile radius of a location or your current position.
+-   **Nearest Park**: Highlights the closest park above the results when one is within 20 miles.
 -   **Find Events**: (Currently commented out in code) Search for events within a 500-mile radius.
 -   **Geolocation**: Uses browser geolocation or manual address entry ("Look Near").
 -   **Responsive Design**: Built with Materialize CSS for mobile compatibility.
